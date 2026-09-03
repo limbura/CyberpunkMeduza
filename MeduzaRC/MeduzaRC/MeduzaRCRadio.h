@@ -76,6 +76,7 @@ void radioInit() {
 // Возвращает TRUE когда есть связь с медузой, принимает на вход command, записывает status
 bool radioProcessing(const RadioCommand& command, RadioStatus& status) {
 
+	static bool linkOk = false;					// Связь есть
 	bool _dataReceived = false;					// Принят ACK Payload корректной длины
 
 	// Периодическая отправка команды и чтение статуса
@@ -88,8 +89,13 @@ bool radioProcessing(const RadioCommand& command, RadioStatus& status) {
 
 		communicationTimerReset = true;
 
-		// Отправка команды
-		bool _dataSent = radio.write(&command, sizeof(command));
+		// Отправка команд
+		RadioCommand _command{0};
+		if (linkOk) {
+			// Отправлять реальные команды только когда есть связь чтобы избежать неконтроллируемого движения
+			_command = command;
+		}
+		bool _dataSent = radio.write(&_command, sizeof(_command));
 
 		// Сообщение о неуспешной отправке
 		if (!_dataSent) {
@@ -134,7 +140,6 @@ bool radioProcessing(const RadioCommand& command, RadioStatus& status) {
 	}
 
 	// Диагностика связи
-	static bool linkOk = false;
 	if (_dataReceived) {
 		linkOk = true;
 	}
