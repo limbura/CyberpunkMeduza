@@ -1,5 +1,5 @@
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-// Киберпанк - Медуза - Блок управления - Аудио DFPlayer mini //
+// Киберпанк - Медуза - Контроллер - Аудио DFPlayer mini //
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #ifndef MeduzaDeviceAudio_h
@@ -115,16 +115,16 @@ void audioDeug() {
 // Инициализация
 void audioInit() {
     audioSerial.begin(9600);                          	// Софтверный UART для общения с плеером, работает на 9600 в примерах, скорость оставлена без изменений
-    Serial.print(F("Инициализация DFPlayer... Может идти 3-5 секунд. "));
+    Serial.print(F("audioInit: Инициализация DFPlayer... Может идти 3-5 секунд. "));
     while (!audio.begin(audioSerial, true, true)) {   	// Инициализация плеера, isACK = true, doReset = true
         digitalWrite(LED_PIN_ERR,true);					// Вкл светодиод ошибки
-        Serial.println(F("Ошибка инициализации:"));
-        Serial.println(F("1. Проверь соединение плеера и Arduino."));
-        Serial.println(F("2. Проверь, вставлена ли SD-карта."));
+        Serial.println(F("audioInit: ошибка инициализации:"));
+        Serial.println(F("audioInit: 1. Проверь соединение плеера и Arduino."));
+        Serial.println(F("audioInit: 2. Проверь, вставлена ли SD-карта."));
         if (audio.available()) {
             audioPrintDetail(audio.readType(), audio.read());  //Print the detail message from DFPlayer to handle different errors and states.
         }
-        Serial.println(F("Новая попытка..."));
+        Serial.println(F("audioInit: новая попытка..."));
         ENTER;
         delay(1000);
         audioSerial.begin(9600);                   		// Переинициализация софтверного UART
@@ -137,9 +137,9 @@ void audioInit() {
     audio.stop();
     audio.disableLoopAll();
     audio.disableLoop();
-    PRINT("ОК. ");
+    PRINT("audioInit: ОК. ");
     digitalWrite(LED_PIN_ERR,false);					// Выкл светодиод ошибки
-    PRINT("Громкость (макс 30): ");
+    PRINT("audioInit: громкость (макс 30): ");
     PRINTL_DATA(audioVolume);
     audioDeug();
 }
