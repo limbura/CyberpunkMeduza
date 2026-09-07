@@ -99,9 +99,8 @@ void loop(void) {
 	audioDeug();
 
 	// Радиосвязь -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-	RadioCommand _command;
-	RadioStatus _status{0};
-	bool _linkOk = radioProcessing(_command, _status);
+	RadioCommand _command;						// Команда от пульта
+	bool _linkOk = radioProcessing(_command);
 
 	// Появление и пропажа связи
 	static bool prevLinkOk = false;

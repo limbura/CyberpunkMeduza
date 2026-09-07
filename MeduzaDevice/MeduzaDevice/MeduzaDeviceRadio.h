@@ -28,12 +28,13 @@ struct RadioStatus {                                            	// Статус
     bool bit1;
     bool bit0;
 };
+RadioStatus radioStatus{0};											// Статус, который сейчас требуется передавать
 
 struct RadioCommand {												// Команда от пульта медузе
 	int16_t speed;													// Скорость от -255 до 255, 0 - остановка
 	uint8_t buttons;												// Состояние кнопок управления
 };
-RadioCommand radioCommand{0};											// Последняя принятая команда управления
+RadioCommand radioCommand{0};										// Последняя принятая команда управления
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // ФУНКЦИИ //
@@ -83,8 +84,8 @@ void radioInit() {
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 // Работа радиосвязи, вызывать каждый цикл
-// Возвращает TRUE когда есть связт с пультом, принимает на вход status, записывает command
-bool radioProcessing(RadioCommand& command, const RadioStatus& status) {
+// Возвращает TRUE когда есть связт с пультом, записывает полученные command
+bool radioProcessing(RadioCommand& command) {
 
 	// Получение команды и отправка статуса
 	bool _dataReceived = false;
@@ -104,7 +105,16 @@ bool radioProcessing(RadioCommand& command, const RadioStatus& status) {
 			radio.read(&radioCommand, sizeof(radioCommand));
 			PRINTL4(F("speed = "), radioCommand.speed, F(", buttons = "), radioCommand.buttons);
 			// Упаковать RadioStatus в byte
-			uint8_t _statusByte = PackBits(status.bit7, status.bit6, status.bit5, status.bit4, status.bit3, status.bit2, status.bit1, status.bit0);
+			uint8_t _statusByte = PackBits(
+				radioStatus.bit7, 
+				radioStatus.bit6, 
+				radioStatus.bit5, 
+				radioStatus.bit4, 
+				radioStatus.bit3, 
+				radioStatus.bit2, 
+				radioStatus.bit1, 
+				radioStatus.bit0
+			);
 			// Отправить ответ - записать телеметрию в трубу 1, открытую для чтения по адресу deviceID
 			if (radio.writeAckPayload(1, &_statusByte, sizeof(_statusByte))) {
 				// Успешная запись ack payload
@@ -144,6 +154,13 @@ bool radioProcessing(RadioCommand& command, const RadioStatus& status) {
 	}
 
 	return linkOk;
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+// Записать статус для отправки
+void radioSetStatus(const RadioStatus& status) {
+	radioStatus = status;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

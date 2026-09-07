@@ -5,23 +5,19 @@
 // Библиотеки ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 #include "MeduzaRCSettings.h"			// Настройки устройства
 #include "MeduzaRCRadio.h"				// Радиосвязь NRF24
+#include "MeduzaRCControls.h"			// Джойстик и кнопки
 #include <StringUtils.h>                // Оптимальная работа со строками
 #include <buildTime.h>					// Вывод и парсинг даты-времени компиляции
 #include <SimpleSerialPrint.h>			// Макросы быстрого вывода информации в Serial
 #include <Watchdog.h>					// Вотчдог
 #include <TonTimer.h>					// Таймер
 #include <AsyncStream.h>				// Асинхронное чтение из Serial
-#include <GyverJoy.h>					// Джойстик
 
 // Глобальные переменные ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 bool rebootCmd = false;														// Команда принудительной перезагрузки Arduino
 AsyncStream<SERIAL_CMD_MAX_LENGTH> asyncSerial(&Serial, '\n');				// Команды от ПК - объект для асинхронной работы с Serial. Конец команды - символ конца строки
 Watchdog watchdog;                                  						// Вотчдог
-GyverJoy jx(JOY_PIN_X);														// Джойстик X
-GyverJoy jy(JOY_PIN_Y);														// Джойстик Y
-
-RadioCommand command{0};													// Команды управления на медузу
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // ЗАПУСК //
@@ -62,24 +58,11 @@ void setup(void) {
 	digitalWrite(LED_PIN_WRN, false);
 	digitalWrite(LED_PIN_ERR, false);
 
-	pinMode(JOY_PIN_BTN, INPUT_PULLUP);
-	pinMode(BTN_PIN_1, INPUT_PULLUP);
-	pinMode(BTN_PIN_2, INPUT_PULLUP);
-	pinMode(BTN_PIN_3, INPUT_PULLUP);
-	pinMode(BTN_PIN_4, INPUT_PULLUP);
-
-	// Джойстик
-	// jx.invert(true);  					// Инвертировать
-    jx.calibrate();         				// Калибровка нуля при запуске
-    jx.deadzone(JOY_DEADZONE);				// Мёртвая зона
-    jx.exponent(GJ_CUBIC);  				// Экспонента для плавности
-	// jy.invert(true);  					// Инвертировать
-    jy.calibrate();         				// Калибровка нуля при запуске
-    jy.deadzone(JOY_DEADZONE);  			// Мёртвая зона
-    jy.exponent(GJ_CUBIC);  				// Экспонента для плавности
-
 	// Радио
 	radioInit();
+
+	// Джойстик и кнопки
+	controlsInit();
 
 	// Вотчдог 1c
 	watchdog.enable(Watchdog::TIMEOUT_1S);
@@ -98,7 +81,7 @@ void loop(void) {
 
 	// Радиосвязь -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 	RadioStatus _status{0};						// Статус от медузы
-	bool _linkOk = radioProcessing(command, status);
+	bool _linkOk = radioProcessing(_status);
 
 	// Появление и пропажа связи
 	static bool prevLinkOk = false;
@@ -114,48 +97,11 @@ void loop(void) {
 
 	// Управление -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 	
-	// Джойстик
+	// Обработка джойстика и кнопок
+	controlsProcessing();
 
-	static int16_t x = 0;
-	if (jx.tick()) {
-		x = jx.value();
-	}
-	static int16_t y = 0;
-	if (jy.tick()) {
-		y = jy.value();
-	}
-
-	// Игнорирование физических мертвых зон в крайних положениях
-	if (x >= JOY_MAX_VAL) {
-		x = 255;
-	}
-	if (x <= -JOY_MAX_VAL) {
-		x = -255;
-	}
-	if (y >= JOY_MAX_VAL) {
-		y = 255;
-	}
-	if (y <= -JOY_MAX_VAL) {
-		y = -255;
-	}
-
-	// Вывод состояния джойстика
-	static int16_t prevX = 0, prevY = 0;
-	if (x != prevX || y != prevY) {
-		// Значения изменились
-		PRINTL4(F("x = "), x, F(", y = "), y);
-	}
-	prevX = x;
-	prevY = y;
-
-	// Задание скорости
-	command.speed = y;
-
-	// Кнопки
-	if (!digitalRead(JOY_PIN_BTN)) {
-		// Кнопка нажата
-		
-	}
+	// Задать команды
+	radioSetCommand(controlsGeyJoyAxis(true), controlsIsPressed());
 	
 	// Ручное управление с Serial -------------------------------------------------------------------------------------------------------------------------------------------------------------
 	if (asyncSerial.available()) {
