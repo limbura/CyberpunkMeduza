@@ -48,13 +48,13 @@ void radioInit() {
     while (!radio.begin(RADIO_PIN_CE, RADIO_PIN_CS)) {  // Запуск RF24
         digitalWrite(LED_PIN_ERR,true);					// Вкл светодиод ошибки
         Serial.println(F("radioInit: ошибка: RF24 не отвечает."));
-        Serial.println(F("radioInit: пробую снова через секунду..."));
+        Serial.println(F("radioInit: пробую снова через секунду... "));
         ENTER;
         // Голосовое информирование об ошибке запуска радиомодуля
         audioPlay(AudioTrack::initErrRadio);
         delay(1000);
     }
-    PRINT("radioInit: ОК. ");
+    PRINT("ОК.");
     digitalWrite(LED_PIN_ERR,false);					// Выкл светодиод ошибки
     
 
@@ -70,14 +70,14 @@ void radioInit() {
     radio.openReadingPipe(1, RADIO_DEVICE_ADDR);  		// Открыть трубу 1 для чтения по адресу этого устройства
 
 	// Инициализировать первый ACK Payload
-	RadioStatus _status{0};
+	uint8_t _status = 0;
 	radio.writeAckPayload(1, &_status, sizeof(_status));
 
 	// Перевести RF24 в режим приема
     radio.startListening();
 
 	// Информация о выбраном канале в Serial
-    PRINT("radioInit: канал: ");
+    PRINT(" Канал: ");
     PRINTL_DATA(RADIO_DEVICE_CHANNEL);
 }
 
@@ -92,10 +92,10 @@ bool radioProcessing(RadioCommand& command) {
 	if (radio.available()) {			// RF24 имеет буфер из 3 пакетов. Если пакеты приходят быстрее чем принимающая сторона их читает, буфер может заполнится. Подумать о замене if на while чтобы вычитывать все
 
         // Получены данные по радио
-        PRINT("radioProcessing: принят пакет ");
+        DEBUG_2_PRINT("radioProcessing: принят пакет ");
 		uint8_t _payloadSize = radio.getDynamicPayloadSize();
-		PRINT_DATA(_payloadSize);
-		PRINT(" байт. ");
+		DEBUG_2_PRINT_DATA(_payloadSize);
+		DEBUG_2_PRINT(" байт. ");
 		
 		// Проверить корректность длины пакета
 		if (_payloadSize == sizeof(RadioCommand)) {
@@ -103,7 +103,7 @@ bool radioProcessing(RadioCommand& command) {
 			_dataReceived = true;
 			// Прочитать пакет
 			radio.read(&radioCommand, sizeof(radioCommand));
-			PRINTL4(F("speed = "), radioCommand.speed, F(", buttons = "), radioCommand.buttons);
+			DEBUG_2_PRINTL4(F("speed = "), radioCommand.speed, F(", buttons = "), radioCommand.buttons);
 			// Упаковать RadioStatus в byte
 			uint8_t _statusByte = PackBits(
 				radioStatus.bit7, 
@@ -118,17 +118,21 @@ bool radioProcessing(RadioCommand& command) {
 			// Отправить ответ - записать телеметрию в трубу 1, открытую для чтения по адресу deviceID
 			if (radio.writeAckPayload(1, &_statusByte, sizeof(_statusByte))) {
 				// Успешная запись ack payload
-				PRINTL2(F("radioProcessing: записан Ack Payload = "), _statusByte);
+				DEBUG_2_PRINTL2(F("radioProcessing: записан Ack Payload = "), _statusByte);
 			}
 			else {
 				// Не удалось записать ack payload - буфер из 3 ack payload переполнен или не включен ack payloads
-				PRINTL2(F("radioProcessing: не удалось записать Ack Payload = "), _statusByte);
+				DEBUG_1_PRINTL2(F("radioProcessing: не удалось записать Ack Payload = "), _statusByte);
 			}
 		}
 		else {
 			// Принят пакет неправильной длины
-			radio.flush_rx();
-			PRINTL(" Некорректный размер, пакет проигнорирован.");
+			// Прочитать пакет чтобы он удалился из буфера и не читался в следующий раз снова
+			if (_payloadSize > 0) {
+				uint8_t _discard[32];
+				radio.read(_discard, _payloadSize);
+			}
+			DEBUG_1_PRINTL("radioProcessing: некорректный размер, пакет проигнорирован.");
 		}
 	}
 

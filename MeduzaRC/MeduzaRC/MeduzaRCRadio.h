@@ -27,7 +27,7 @@ struct RadioStatus {                                            	// Статус
     bool bit1;
     bool bit0;
 };
-RadioStatus radioStatus{0};											// Последий принятый статус
+RadioStatus radioStatus{0};											// Последний принятый статус
 
 struct RadioCommand {												// Команда от пульта медузе
 	int16_t speed;													// Скорость от -255 до 255, 0 - остановка
@@ -46,12 +46,13 @@ void radioInit() {
     Serial.print(F("radioInit: инициализация RF24... "));
     while (!radio.begin(RADIO_PIN_CE, RADIO_PIN_CS)) {  // Запуск RF24
         digitalWrite(LED_PIN_ERR,true);					// Вкл светодиод ошибки
+		ENTER;
         Serial.println(F("radioInit: ошибка: RF24 не отвечает."));
-        Serial.println(F("radioInit: пробую снова через секунду..."));
+        Serial.println(F("radioInit: пробую снова через секунду... "));
         ENTER;
         delay(1000);
     }
-    PRINT("radioInit: ОК. ");
+    PRINT("ОК.");
     digitalWrite(LED_PIN_ERR,false);					// Выкл светодиод ошибки
     
 	// Задать настройки
@@ -66,8 +67,8 @@ void radioInit() {
     radio.openWritingPipe(RADIO_DEVICE_ADDR);  			// Открыть трубу 0 для записи по адресу контроллера медузы
     radio.stopListening();								// Перевести RF24 в режим передачи
 
-	// Информация о выбраном канале в Serial
-    PRINT("radioInit: канал: ");
+	// Информация о выбранном канале в Serial
+    PRINT(" Канал: ");
     PRINTL_DATA(RADIO_DEVICE_CHANNEL);
 }
 
@@ -90,6 +91,8 @@ bool radioProcessing(RadioStatus& status) {
 
 		communicationTimerReset = true;
 
+		static bool notSentReported = false;	// Сообщение в Serial об отсутствии ACK уже было отправлено (спам фильтр при отсутствии связи)
+
 		// Отправка команд
 		RadioCommand _command{0};
 		if (linkOk) {
@@ -101,12 +104,17 @@ bool radioProcessing(RadioStatus& status) {
 		// Сообщение о неуспешной отправке
 		if (!_dataSent) {
 			// Не было получено подтверждение доставки за установленное число попыток
-			PRINTL("radioProcessing: подтверждение доставки не получено за указанное число попыток.");
+			if (!notSentReported) {
+				// Это не повторное сообщение о неуспешной отправке
+				DEBUG_1_PRINTL("radioProcessing: подтверждение доставки не получено за указанное число попыток.");
+				notSentReported = true;
+			}
 		}
 
 		// Чтение статуса
 		if (_dataSent) {
 			// Команда была успешно доставлена, о чем пришел ACK, в котором также ожидается ACK Payload со статусом
+			notSentReported = false;
 			if (radio.isAckPayloadAvailable()) {
 				// ACK Payload получен
 				// Проверить корректность длины пакета
@@ -129,12 +137,17 @@ bool radioProcessing(RadioStatus& status) {
 				}
 				else {
 					// Принят пакет неправильной длины
-					PRINTL("radioProcessing: получен ACK Payload некорректного размера, пакет проигнорирован.");
+					// При 0 библиотека уже очистила RX FIFO. Если нет, очистить принудительно чтобы в следующий раз не считать снова тот же из буфера
+					if (_ackPayloadSize > 0) {
+						uint8_t _discard[32];
+						radio.read(_discard, _ackPayloadSize);
+					}
+					DEBUG_1_PRINTL("radioProcessing: получен ACK Payload некорректного размера, пакет проигнорирован.");
 				}
 			}
 			else {
-				// Команда была успешно доставвлена, о чем пришел ACK, однако в нем нет ACK Payload
-				PRINTL("radioProcessing: команда успешно доставлена, но в ACK отсутствует ACK Payload");
+				// Команда была успешно доставлена, о чем пришел ACK, однако в нем нет ACK Payload
+				DEBUG_1_PRINTL("radioProcessing: команда успешно доставлена, но в ACK отсутствует ACK Payload");
 			}
 		}
 

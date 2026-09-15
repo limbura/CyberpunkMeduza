@@ -38,7 +38,7 @@ void setup(void) {
 	Serial.begin(SERIAL_SPEED);						// Serial
 
 	// Приветствие пользователю в Serial
-	#pragma region Hellow
+	#pragma region Hello
 		ENTER;
 		Serial.println(F("//////////////////////////////////////////////////////////////////////////////"));
 		Serial.println(F("Контроллер робота-медузы на ПРИ Cyberpunk."));
@@ -96,7 +96,9 @@ void setup(void) {
 void loop(void) {
 
   	// Диагностика аудио в serial: передавать на ПК все сообщения-ответы от DFPlayer ----------------------------------------------------------------------------------------------------------
-	audioDeug();
+	#if ERES_LIB_LOG_LEVEL >= 1
+		audioDeug();
+	#endif
 
 	// Радиосвязь -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 	RadioCommand _command;						// Команда от пульта
@@ -110,9 +112,9 @@ void loop(void) {
 		audioPlay(AudioTrack::linkOk);			// Голосовое информирование
 	}
 		if (!_linkOk && prevLinkOk) {
-		// Связь появилась
-		digitalWrite(LED_PIN_LINK, true);		// Включение светодиода связи
-		audioPlay(AudioTrack::linkOk);
+		// Связь пропала
+		digitalWrite(LED_PIN_LINK, false);		// Выключение светодиода связи
+		audioPlay(AudioTrack::noLink);
 	}
 	prevLinkOk = _linkOk;
 

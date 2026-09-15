@@ -125,13 +125,15 @@ void controlsProcessing() {
 		controlsY = -255;
 	}
 	// Вывод состояния джойстика
-	static int16_t prevX = 0, prevY = 0;
-	if (controlsX != prevX || controlsY != prevY) {
-		// Значения изменились
-		PRINTL4(F("controlsProcessing: x = "), controlsX, F(", y = "), controlsY);
-	}
-	prevX = controlsX;
-	prevY = controlsY;
+	#if ERES_LIB_LOG_LEVEL >= 2
+		static int16_t prevX = 0, prevY = 0;
+		if (controlsX != prevX || controlsY != prevY) {
+			// Значения изменились
+			PRINTL4(F("controlsProcessing: x = "), controlsX, F(",\ty = "), controlsY);
+		}
+		prevX = controlsX;
+		prevY = controlsY;
+	#endif
 
 	// Кнопки
 
@@ -185,7 +187,7 @@ uint8_t controlsIsPressed() {
 
 // Получить текущее состояние оси джойстика (от -255 до 255)
 // yAxis==False - получить ось X, yAxis==True - получить ось Y
-int16_t controlsGeyJoyAxis(bool yAxis) {
+int16_t controlsGetJoyAxis(bool yAxis) {
 	if (yAxis) {
 		return controlsY;
 	}

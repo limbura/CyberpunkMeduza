@@ -28,7 +28,7 @@ void setup(void) {
 	Serial.begin(SERIAL_SPEED);						// Serial
 
 	// Приветствие пользователю в Serial
-	#pragma region Hellow
+	#pragma region Hello
 		ENTER;
 		Serial.println(F("//////////////////////////////////////////////////////////////////////////////"));
 		Serial.println(F("Пульт управления робота-медузы на ПРИ Cyberpunk."));
@@ -79,6 +79,34 @@ void setup(void) {
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void loop(void) {
 
+	// Управление -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+	// Обработка джойстика и кнопок
+	controlsProcessing();
+
+	// Диагностика
+	#if ERES_LIB_LOG_LEVEL >= 2
+		static uint8_t controlsPrev = 0;
+		uint8_t _controls = controlsIsPressed();
+		if ((_controls & ~controlsPrev) != 0) {
+			// Нажатие новой кнопки
+			PRINT("Кнопки:\tJOY: ");
+			PRINT_DATA(controlsIsPressed(ControlsBtn::JOY));
+			PRINT("\t1: ");
+			PRINT_DATA(controlsIsPressed(ControlsBtn::B_1));
+			PRINT("\t2: ");
+			PRINT_DATA(controlsIsPressed(ControlsBtn::B_2));
+			PRINT("\t3: ");
+			PRINT_DATA(controlsIsPressed(ControlsBtn::B_3));
+			PRINT("\t4: ");
+			PRINTL_DATA(controlsIsPressed(ControlsBtn::B_4));
+		}
+		controlsPrev = _controls;
+	#endif
+
+	// Задать команды
+	radioSetCommand(controlsGetJoyAxis(true), controlsIsPressed());
+
 	// Радиосвязь -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 	RadioStatus _status{0};						// Статус от медузы
 	bool _linkOk = radioProcessing(_status);
@@ -89,19 +117,11 @@ void loop(void) {
 		// Связь появилась
 		digitalWrite(LED_PIN_LINK, true);		// Включение светодиода связи
 	}
-		if (!_linkOk && prevLinkOk) {
-		// Связь появилась
-		digitalWrite(LED_PIN_LINK, true);		// Включение светодиода связи
+	if (!_linkOk && prevLinkOk) {
+		// Связь пропала
+		digitalWrite(LED_PIN_LINK, false);		// Выключение светодиода связи
 	}
 	prevLinkOk = _linkOk;
-
-	// Управление -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-	
-	// Обработка джойстика и кнопок
-	controlsProcessing();
-
-	// Задать команды
-	radioSetCommand(controlsGeyJoyAxis(true), controlsIsPressed());
 	
 	// Ручное управление с Serial -------------------------------------------------------------------------------------------------------------------------------------------------------------
 	if (asyncSerial.available()) {
@@ -115,10 +135,10 @@ void loop(void) {
 		su::Text _cmd[SERIAL_CMD_MAX_COUNT];											// Массив команды и ее аргументов
 		_cmdString.split(_cmd,SERIAL_CMD_MAX_COUNT,SERIAL_CMD_DIVIDER);					// Разделение строки на подстроки и определение их количества, строка переносится в ячейки массива _cmd
 		// Сопоставление команд с известными
-		if (_cmd[0] == "test") {	
-			// Тест
-			// audioPlay(AudioTrack::obstacle);
-			PRINTL("Выполнено.");
+		if (_cmd[0] == "reboot") {	
+			// Перезагрузка
+			rebootCmd = true;
+			PRINTL("Команда перезагрузки.");
 		}
 	}
 
