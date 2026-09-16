@@ -96,11 +96,13 @@ void setup(void) {
 void loop(void) {
 
   	// Диагностика аудио в serial: передавать на ПК все сообщения-ответы от DFPlayer ----------------------------------------------------------------------------------------------------------
+	
 	#if ERES_LIB_LOG_LEVEL >= 1
 		audioDeug();
 	#endif
 
 	// Радиосвязь -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+	
 	RadioCommand _command;						// Команда от пульта
 	bool _linkOk = radioProcessing(_command);
 
@@ -119,9 +121,50 @@ void loop(void) {
 	prevLinkOk = _linkOk;
 
 	// Управление -----------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+	
+	// Мотор
+
 	motor.setSpeed(_command.speed);
+
+	// Команды кнопок
+
+	bool _btnJoy = bitRead(_command.buttons, 0);	// Кнопка джойстика
+	bool _btn1 = bitRead(_command.buttons, 1);		// Кнопка 1
+	bool _btn2 = bitRead(_command.buttons, 2);		// Кнопка 2
+	bool _btn3 = bitRead(_command.buttons, 3);		// Кнопка 3
+	bool _btn4 = bitRead(_command.buttons, 4);		// Кнопка 4
+	static bool btnJoyPrev = false,
+				btn1Prev = false,
+				btn2Prev = false,
+				btn3Prev = false,
+				btn4Prev = false;
+	if (_btnJoy && !btnJoyPrev) {
+		// Нажатие
+		audioPlay(AudioTrack::obstacle);
+		DEBUG_1_PRINTL("Нажата кнопка джойстика.");
+	}
+	if (_btn1 && !btn1Prev) {
+		audioPlay(AudioTrack::test);
+		DEBUG_1_PRINTL("Нажата кнопка 1.");
+	}
+	if (_btn2 && !btn2Prev) {
+		audioStop();
+		DEBUG_1_PRINTL("Нажата кнопка 2.");
+	}
+	if (_btn3 && !btn3Prev) {
+		static bool on = false;
+		on = !on;
+		digitalWrite(LIGHT_PIN, on);
+		DEBUG_1_PRINTL("Нажата кнопка 3.");
+	}
+	btnJoyPrev = _btnJoy;
+	btn1Prev = _btn1;
+	btn2Prev = _btn2;
+	btn3Prev = _btn3;
+	btn4Prev = _btn4;
 	
 	// Ручное управление с Serial -------------------------------------------------------------------------------------------------------------------------------------------------------------
+	
 	if (asyncSerial.available()) {
 		// Прочитана новая команда из Serial
 		// Обработка команды
@@ -179,12 +222,15 @@ void loop(void) {
 	}
 
 	// RGB лента ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+	
 	rgbProcessing();
 
 	// Мотор ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+	
 	motor.tick();	// Плавное изменение к указанной скорости с ускорением setAccel, вызывать в loop
 
 	// Сброс вотчдог и намеренная перезагрузка ------------------------------------------------------------------------------------------------------------------------------------------------
+	
 	static TonTimer rebootTimer;
 	rebootTimer.Parameters(!_linkOk,NO_LINK_REBOOT_TIMEOUT,TimeFormat::Seconds);
 	static bool sendInfoMessage = false;
