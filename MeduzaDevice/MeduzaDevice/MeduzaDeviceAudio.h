@@ -7,39 +7,29 @@
 
 #include "MeduzaDeviceSettings.h"       							// Настройки
 #include <DFRobotDFPlayerMini.h>									// Аудио плеер DfPlayer mini
-#include <SoftwareSerial.h>											// Софтвеерный UART для общения с DFPlayer (так как единственный аппаратный используется для RF24)
+#include <SoftwareSerial.h>											// Софтвеерный UART для общения с DFPlayer (так как единственный аппаратный используется для USB ПК)
 #include <SimpleSerialPrint.h>										// Для диагностики
+#include <TonTimer.h>												// Таймер
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // ОБЪЯВЛЕНИЯ //
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-SoftwareSerial audioSerial(AUDIO_PIN_RX, AUDIO_PIN_TX);   			// Софтовый UART для аудио плеера
+SoftwareSerial 		audioSerial(AUDIO_PIN_RX, AUDIO_PIN_TX);   		// Софтовый UART для аудио плеера
 DFRobotDFPlayerMini audio;                              			// Аудиоплеер
 
-byte audioVolume = AUDIO_MAX_VOLUME;								// Текущая требуемая громкость аудио плеера
-
-enum class AudioTrack : uint8_t {									// Треки используемые медузой
-    initOk = 1,														// "Инициализация успешна"
-    initNotOk = 2,													// "Ошибка при инициализации"
-    initErrRadio = 3,												// "Ошибка инициализации радиомодуля RF24"
-    noLink = 4,														// "Пропала связь с пультом"
-    linkOk = 5,														// "Появилась связь с пультом"
-    reboot = 6,														// "Перезагрузка"
-    test = 7,														// Тестовая фраза/песня для проверки
-    motorOverload = 8,												// "Перегрузка мотора"
-    obstacle = 9													// "Препятствие на пути"
-};
+byte 				audioVolume 				= AUDIO_MAX_VOLUME;	// Текущая требуемая громкость аудио плеера
+AudioTrack 			audioCurrentTrack 			= AudioTrack::none;	// Воспроизводимый сейчас трек. none - ничего не воспроизводится
+bool 				audioResetPlayTimeoutTimer 	= false;			// Импульс сброса таймера воспроизведения при смене треков
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // ФУНКЦИИ //
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 // Диагностика аудио в serial: расшифровка и вывод на ПК сообщений от DFPlayer
-void audioPrintDetail(uint8_t type, int value) {
-	PRINT("audioPrintDetail: ");
-	switch (type)
-	{
+void audioPrintReceivedMes(uint8_t type, int value) {
+	PRINT("audioPrintReceivedMes: ");
+	switch (type) {
 	case TimeOut:
 		Serial.println(F("Таймаут."));
 		break;
@@ -68,8 +58,7 @@ void audioPrintDetail(uint8_t type, int value) {
 		break;
 	case DFPlayerError:
 		Serial.print(F("Ошибка: "));
-		switch (value)
-		{
+		switch (value) {
 		case Busy:
 			Serial.println(F("карта памяти не обнаружена."));
 			break;
@@ -102,16 +91,6 @@ void audioPrintDetail(uint8_t type, int value) {
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-// Передает в serial все сообщения от DFPlayer
-// Вызывать каждый цикл или когда диагностика включена
-void audioDeug() {
-	if (audio.available()) {
-		audioPrintDetail(audio.readType(), audio.read());  //Print the detail message from DFPlayer to handle different errors and states
-	}
-}
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 // Инициализация
 void audioInit() {
     audioSerial.begin(9600);                          	// Софтверный UART для общения с плеером, работает на 9600 в примерах, скорость оставлена без изменений
@@ -122,7 +101,7 @@ void audioInit() {
         Serial.println(F("audioInit: 1. Проверь соединение плеера и Arduino."));
         Serial.println(F("audioInit: 2. Проверь, вставлена ли SD-карта."));
         if (audio.available()) {
-            audioPrintDetail(audio.readType(), audio.read());  //Print the detail message from DFPlayer to handle different errors and states.
+            audioPrintReceivedMes(audio.readType(), audio.read());  //Print the detail message from DFPlayer to handle different errors and states.
         }
         Serial.println(F("audioInit: новая попытка..."));
         ENTER;
@@ -141,14 +120,22 @@ void audioInit() {
     digitalWrite(LED_PIN_ERR,false);					// Выкл светодиод ошибки
     PRINT("audioInit: громкость (макс 30): ");
     PRINTL_DATA(audioVolume);
-    audioDeug();
+	if (audio.available()) {
+		// Вывести сообщение от плеера или библиотеки при наличии
+    	audioPrintReceivedMes(audio.readType(), audio.read());
+	}
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-// Воспроизвести трек
-void audioPlay(AudioTrack track) {
+// Воспроизвести трек, возвращает true если команда отправлена, false если сейчас идет воспроизведение другого трека или запрошен недопустимый трек №0
+bool audioPlay(AudioTrack track) {
+	if (audioCurrentTrack != AudioTrack::none) return false;	// Защита от нового воспроизведения пока старое не завершилось
+	if (track == AudioTrack::none) return false;				// Защита от воспроизведения трека 0
 	audio.playFolder(AUDIO_FOLDER, (uint8_t)track);
+	audioCurrentTrack = track;
+	audioResetPlayTimeoutTimer = true;
+	return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -156,6 +143,84 @@ void audioPlay(AudioTrack track) {
 // Остановить воспроизведение
 void audioStop() {
 	audio.stop();
+	audioCurrentTrack = AudioTrack::none;
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+// Трек который сейчас воспроизводится
+AudioTrack audioGetCurrentTrack() {
+	return audioCurrentTrack;
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+// Идет ли сейчас воспроизведение трека
+bool audioIsPlaying() {
+	return audioCurrentTrack != AudioTrack::none;
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+// Обработка аудио, вызывать каждый цикл
+void audioProcessing() {
+
+	if (audio.available()) {
+		// Получено сообщение от плеера или событие ошибки библиотеки плеера
+
+		uint8_t _mesType = audio.readType();
+		uint16_t _mesData = audio.read();
+
+		// Вывод диагностики
+		#if ERES_LIB_LOG_LEVEL >= 1
+			audioPrintReceivedMes(_mesType, _mesData);  //Print the detail message from DFPlayer to handle different errors and states
+		#endif
+
+		// Изменение текущего воспроизводимого трека на "никакой" когда воспроизведение завершилось или не может быть начато из-за ошибки
+		switch (_mesType) {
+		case DFPlayerPlayFinished:
+			audioCurrentTrack = AudioTrack::none;
+			break;
+		// case TimeOut:
+		// case WrongStack:
+		case DFPlayerCardRemoved:
+			audioCurrentTrack = AudioTrack::none;
+			audio.stop();
+			break;
+		case DFPlayerError:
+			switch (_mesData) {
+			case Busy: // Реально это "карта памяти не обнаружена"
+			case Sleeping:
+			// case SerialWrongStack:
+			// case CheckSumNotMatch:
+			case FileIndexOut:
+			case FileMismatch:
+				audioCurrentTrack = AudioTrack::none;
+				audio.stop();
+				break;
+			default:
+				break;
+			}
+			break;
+		default:
+			break;
+		}
+	}
+
+	// Ограничительный таймер - если завершение или невозможност воспроизведения не была обнаружена
+	static TonTimer playTimeoutTimer;
+	playTimeoutTimer.Parameters(
+		(audioCurrentTrack != AudioTrack::none) && !audioResetPlayTimeoutTimer, 
+		AUDIO_TRACK_MAX_TIME, 
+		TimeFormat::Seconds
+	);
+	audioResetPlayTimeoutTimer = false;
+	if (playTimeoutTimer.Q()) {
+		PRINTL("audioProcessing: audioCurrentTrack сброшен на none по ограничительному таймеру!");
+		audio.stop();
+		audioCurrentTrack = AudioTrack::none;
+	}
+
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -92,10 +92,10 @@ bool radioProcessing(RadioCommand& command) {
 	if (radio.available()) {			// RF24 имеет буфер из 3 пакетов. Если пакеты приходят быстрее чем принимающая сторона их читает, буфер может заполнится. Подумать о замене if на while чтобы вычитывать все
 
         // Получены данные по радио
-        DEBUG_2_PRINT("radioProcessing: принят пакет ");
+        // DEBUG_2_PRINT("radioProcessing: принят пакет ");
 		uint8_t _payloadSize = radio.getDynamicPayloadSize();
-		DEBUG_2_PRINT_DATA(_payloadSize);
-		DEBUG_2_PRINT(" байт. ");
+		// DEBUG_2_PRINT_DATA(_payloadSize);
+		// DEBUG_2_PRINT(" байт. ");
 		
 		// Проверить корректность длины пакета
 		if (_payloadSize == sizeof(RadioCommand)) {
@@ -103,7 +103,7 @@ bool radioProcessing(RadioCommand& command) {
 			_dataReceived = true;
 			// Прочитать пакет
 			radio.read(&radioCommand, sizeof(radioCommand));
-			DEBUG_2_PRINTL4(F("speed = "), radioCommand.speed, F(", buttons = "), radioCommand.buttons);
+			// DEBUG_2_PRINTL4(F("speed = "), radioCommand.speed, F(", buttons = "), radioCommand.buttons);
 			// Упаковать RadioStatus в byte
 			uint8_t _statusByte = PackBits(
 				radioStatus.bit7, 
@@ -118,7 +118,7 @@ bool radioProcessing(RadioCommand& command) {
 			// Отправить ответ - записать телеметрию в трубу 1, открытую для чтения по адресу deviceID
 			if (radio.writeAckPayload(1, &_statusByte, sizeof(_statusByte))) {
 				// Успешная запись ack payload
-				DEBUG_2_PRINTL2(F("radioProcessing: записан Ack Payload = "), _statusByte);
+				// DEBUG_2_PRINTL2(F("radioProcessing: записан Ack Payload = "), _statusByte);
 			}
 			else {
 				// Не удалось записать ack payload - буфер из 3 ack payload переполнен или не включен ack payloads
