@@ -98,7 +98,7 @@ void rgbHSVtoRGB(uint16_t h, uint8_t &r, uint8_t &g, uint8_t &b) {
 
 // Гамма-коррекция цвета для более равномерного восприятия человеком (вход от 0 до 255, выход от 0 до 255)
 uint8_t rgbGammaCorrect(uint8_t x) {
-	return (uint16_t)(x * x / 255);
+	return (uint16_t)(x) * (uint16_t)(x) / 255;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -110,9 +110,9 @@ void rgbSetColor(uint8_t r, uint8_t g, uint8_t b) {
 	uint8_t _b = b;
 	// Изменение яркости для эффекта дыхания
 	if (rgbBreathOn) {
-		_r = (uint16_t)(_r * rgbBrightFactor / 255);
-		_g = (uint16_t)(_g * rgbBrightFactor / 255);
-		_b = (uint16_t)(_b * rgbBrightFactor / 255);
+		_r = (uint16_t)(_r) * (uint16_t)(rgbBrightFactor) / 255;
+		_g = (uint16_t)(_g) * (uint16_t)(rgbBrightFactor) / 255;
+		_b = (uint16_t)(_b) * (uint16_t)(rgbBrightFactor) / 255;
 	}
 
 	// Гамма-коррекция
