@@ -13,18 +13,18 @@
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 bool rgbOn = true;													// RGB подсветка включена
-bool rgbGmmaCorrectOn = true; 										// Гамма коррекция цвета вкл
+bool rgbGammaCorrectOn = true; 										// Гамма коррекция цвета вкл
 bool rgbBreathOn = true;         									// Эффект дыхания вкл
 
 uint8_t rgbBrightFactor = 255;   									// Коэффициент яркости для эффекта дыхания, от 0 до 255. 255 - макс яркость. Изменяется по синусу от rgbBreathPhase
 
 enum class RgbMode : uint8_t {										// Режимы перетекания цветов
-    BLUE_GREEN	= 0,												// Медузный цвет - сине зеленый
+    MEDUZA	= 0,													// Медузный цвет - сине зеленый
     RED			= 1,												// Цвет тревоги - около красного
     ALL			= 2													// Старый режим - все цвета
 };
 
-RgbMode rgbMode = RgbMode::BLUE_GREEN;								// Текущий режим
+RgbMode rgbMode = RgbMode::MEDUZA;									// Текущий режим
 
 // Фазы в координатах таблицы синусов: 0.0 <= phase < 256.0
 float rgbColorPhase = 0.0f;
@@ -41,8 +41,8 @@ uint8_t rgbStartG = 0;
 uint8_t rgbStartB = 0;
 
 // Текущий период дыхания и его значение в начале перехода
-uint32_t rgbCurrentBreathPeriod = 256UL * RGB_BRIGHT_SPEED_PERIOD;
-uint32_t rgbStartBreathPeriod = 256UL * RGB_BRIGHT_SPEED_PERIOD;
+uint32_t rgbCurrentBreathPeriod = RGB_MODES_SETTINGS[(uint8_t)rgbMode].breathPeriod;;
+uint32_t rgbStartBreathPeriod = rgbCurrentBreathPeriod;
 
 bool rgbTransitionActive = false;									// Идет переход между режимами
 uint32_t rgbTransitionStarted = 0;									// Время начала перехода между режимами
@@ -104,6 +104,22 @@ void rgbInit() {
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+// Включает-выключает гамма-коррекцию цвета, возвращает состояние после изменения
+bool rgbSwitchGammaCorrection() {
+	rgbGammaCorrectOn = !rgbGammaCorrectOn;
+	return rgbGammaCorrectOn;
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+// Включает-выключает дахание, возвращает состояние после изменения
+bool rgbSwitchBreath() {
+	rgbBreathOn= !rgbBreathOn;
+	return rgbBreathOn;
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 // Продвинуть фазу цвета / дыхания
 // Принимает: elapsed - прошедшее время с последнего продвижения фазы (мс), period — длительность полного оборота фазы (мс)
 // Возвращает: phase - от 0 до 255.99999... (по кругу)
@@ -125,20 +141,21 @@ uint8_t rgbBlend(uint8_t from, uint8_t to, float amount) {
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 // Преобразует цветовую кодировку HSV в RGB, с упрощением что S и V всегда максимум. h может быть от 0 до 359 (цветовой круг)
-void rgbHSVtoRGB(uint16_t h, uint8_t &r, uint8_t &g, uint8_t &b) {
-	uint8_t _region = h / 60;            // 0..5
-	uint8_t _remainder = (h % 60) * 255 / 60;
+void rgbHSVtoRGB(float h, uint8_t &r, uint8_t &g, uint8_t &b) {
+	uint8_t _region = (uint8_t)(h / 60.0f);			// 0..5
+	float _remainder = 
+		(h - _region * 60.0f) * (255.0f / 60.0f);
 
-	uint8_t _q = 255 - _remainder;
-	uint8_t _t = _remainder;
+	uint8_t _t = (uint8_t)(_remainder + 0.5f);
+	uint8_t _q = 255 - _t;
 
 	switch (_region) {
-		case 0: r = 255; g = _t;  b = 0;   break; // R -> Y
-		case 1: r = _q;  g = 255; b = 0;   break; // Y -> G
-		case 2: r = 0;   g = 255; b = _t;  break; // G -> C
-		case 3: r = 0;   g = _q;  b = 255; break; // C -> B
-		case 4: r = _t;  g = 0;   b = 255; break; // B -> M
-		default:r = 255; g = 0;   b = _q;  break; // M -> R
+		case 0: r = 255; g = _t;  b = 0;   break; 	// R -> Y
+		case 1: r = _q;  g = 255; b = 0;   break; 	// Y -> G
+		case 2: r = 0;   g = 255; b = _t;  break; 	// G -> C
+		case 3: r = 0;   g = _q;  b = 255; break; 	// C -> B
+		case 4: r = _t;  g = 0;   b = 255; break; 	// B -> M
+		default:r = 255; g = 0;   b = _q;  break; 	// M -> R
 	}
 }
 
@@ -160,14 +177,14 @@ void rgbGetModeColor(RgbMode mode, uint8_t phase,
     uint8_t wave = pgm_read_byte(&SIN_LUT[phase]);							// Значение таблицы синусов при текущей фазе
 
     // Синус перемещает оттенок между границами диапазона
-    int16_t _hue = settings.hueMin											// Цвет в HSV (цветовой круг)
-        + ((int32_t)(settings.hueMax - settings.hueMin) * wave) / 255;		// начало + ширина_диапазона * доля, может быть отрицательным
+    float _hue = (float)settings.hueMin										// Цвет в HSV (цветовой круг)
+        + ((float)(settings.hueMax - settings.hueMin) * wave) / 255.0f;		// начало + ширина_диапазона * доля, может быть отрицательным
 
-    // Приведение _hue к диапазону 0..359
-    _hue %= 360;
-    if (_hue < 0) _hue += 360;
+    // Приведение _hue к диапазону 0..359.9999..
+    while (_hue < 0.0f)    _hue += 360.0f;
+	while (_hue >= 360.0f) _hue -= 360.0f;
 
-    rgbHSVtoRGB((uint16_t)_hue, r, g, b);									// Получить цвет RGB из цвета HSV
+    rgbHSVtoRGB(_hue, r, g, b);												// Получить цвет RGB из цвета HSV
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -211,7 +228,7 @@ void rgbSetColor(uint8_t r, uint8_t g, uint8_t b) {
 	}
 
 	// Гамма-коррекция
-	if (rgbGmmaCorrectOn) {
+	if (rgbGammaCorrectOn) {
 		_r = rgbGammaCorrect(_r);
 		_g = rgbGammaCorrect(_g);
 		_b = rgbGammaCorrect(_b);
@@ -313,60 +330,6 @@ void rgbProcessing() {
         rgbSetColor(0, 0, 0);
     }
 }
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-// // Обработка изменения цветов RGB, вызывать каждый цикл
-// void rgbProcessing() {
-
-// 	// Таймер по которому цвет меняется на следующий
-// 	static TonTimer clockTimer;                               
-// 	static bool resetClockTimer = false;
-// 	clockTimer.Parameters(!resetClockTimer,RGB_COLOR_SPEED_PERIOD,TimeFormat::Miliseconds);
-// 	resetClockTimer = false;
-
-// 	// Таймер по которому цвет меняет яркость
-// 	static TonTimer brightTimer;                              
-// 	static bool resetBrightTimer = false;
-// 	brightTimer.Parameters(!resetBrightTimer,RGB_BRIGHT_SPEED_PERIOD,TimeFormat::Miliseconds);
-// 	resetBrightTimer = false;
-
-// 	if (rgbOn) {
-// 		// RGB подсветка включена
-// 		static uint8_t r = 0;                						// Красный канал RGB от 0 до 255
-// 		static uint8_t g = 0;                						// Зеленый канал RGB от 0 до 255
-// 		static uint8_t b = 0;                						// Синий канал RGB от 0 до 255
-// 		// Таймер изменения цвета досчитал
-// 		if (clockTimer.Q()) {
-// 			resetClockTimer = true;                                 // Сброс таймера
-// 			// static uint16_t colorHsv = 0;        				// Счетчик текущего цвета от 0 до 360 (градусов) (для режима изменения по HSV)
-// 			//colorHsv = (colorHsv + 1) % 360;                      // Инкремент цвета, после 360 снова 0
-// 			static uint8_t _color = 0;            					// Счетчик текущего цвета от 0 до 255 (для режима синусоидального изменения)
-// 			_color++;                                             	// Инкремент цвета, после 255 снова 0
-// 			// rgbHSVtoRGB(colorHsv,r,g,b);                            // Получение кода RBG по алгоритму плавного измения цвета
-// 			// Получение цвета по синусу счетчика цвета
-// 			r = pgm_read_byte(&SIN_LUT[_color]);
-// 			g = pgm_read_byte(&SIN_LUT[(uint8_t)(_color + 85)]);	// +120°
-// 			b = pgm_read_byte(&SIN_LUT[(uint8_t)(_color + 170)]);	// +240°
-// 			rgbSetColor(r,g,b);                                    	// Задать новый цвет после изменений
-// 		}
-
-// 		// Таймер изменения яркости досчитал
-// 		if (brightTimer.Q()) {
-// 			resetBrightTimer = true;                                // Сброс таймера
-// 			static uint8_t brightCounter = 255;  					// Счетчик текущего уровня яркости для вычисления коэффициента по синусу. Инкрементируется линейно от 0 до 255 по таймеру
-// 			brightCounter++;                                        // Инкремент счетчика яркости, после 255 снова 0
-// 			rgbBrightFactor = pgm_read_byte(&SIN_LUT[brightCounter]);// Получение коэффициента яркости (синуса от счетчика яркости)
-// 			// Масштабирование результата от минимальной яркости до максимальной
-// 			rgbBrightFactor = (uint16_t)rgbBrightFactor * (255 - RGB_MIN_BRIGHT) / 255 + RGB_MIN_BRIGHT;
-// 			rgbSetColor(r,g,b);                                     	// Задать новый цвет после изменений
-// 		}
-// 	}
-// 	else {
-// 		// RGB подсветка выключена
-// 		rgbSetColor(0,0,0);
-// 	}
-// }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 #endif // MeduzaDeviceRGB_h

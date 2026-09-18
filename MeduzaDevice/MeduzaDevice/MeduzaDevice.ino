@@ -34,8 +34,8 @@ Watchdog watchdog;                                  						// Вотчдог
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void setup(void) {
 
-	watchdog.enable(Watchdog::TIMEOUT_8S);		  	// Вотчдог 8c на случай зависания при запуске об-ия
-	Serial.begin(SERIAL_SPEED);						// Serial
+	watchdog.enable(Watchdog::TIMEOUT_8S);		  		// Вотчдог 8c на случай зависания при запуске об-ия
+	Serial.begin(SERIAL_SPEED);							// Serial
 
 	// Приветствие пользователю в Serial
 	#pragma region Hello
@@ -170,7 +170,7 @@ void loop(void) {
 		case AudioTrack::none:
 		case AudioTrack::linkOk:
 			// Нормальная подсветка
-			rgbSetMode(RgbMode::BLUE_GREEN);
+			rgbSetMode(RgbMode::MEDUZA);
 			break;
 		case AudioTrack::obstacle:
 		case AudioTrack::motorOverload:
@@ -178,7 +178,7 @@ void loop(void) {
 			rgbSetMode(RgbMode::RED);
 			break;
 		case AudioTrack::test:
-			// все цвета
+			// Все цвета
 			rgbSetMode(RgbMode::ALL);
 			break;
 		default:
@@ -216,14 +216,20 @@ void loop(void) {
 			PRINTL("Выполнено.");
 		}
 		if (_cmd[0] == "rgb") {	
-			// Вкл выкл подсветку
+			// Подсветка
 			if (_cmd[1] == "0") {	
 				rgbOn = false;
 				PRINTL("RGB выкл.");
 			}
-			else {
+			else if (_cmd[1] == "1") {	
 				rgbOn = true;
 				PRINTL("RGB вкл.");
+			}
+			else if (_cmd[1] == "gamma") {
+				PRINTL2("RGB gamma correction = ", rgbSwitchGammaCorrection());
+			}
+			else if (_cmd[1] == "breath") {
+				PRINTL2("RGB breath = ", rgbSwitchBreath());
 			}
 		}
 		if (_cmd[0] == "motor") {	
