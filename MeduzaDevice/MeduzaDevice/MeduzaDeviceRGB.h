@@ -41,7 +41,7 @@ uint8_t rgbStartG = 0;
 uint8_t rgbStartB = 0;
 
 // Текущий период дыхания и его значение в начале перехода
-uint32_t rgbCurrentBreathPeriod = RGB_MODES_SETTINGS[(uint8_t)rgbMode].breathPeriod;;
+uint32_t rgbCurrentBreathPeriod = RGB_MODES_SETTINGS[(uint8_t)rgbMode].breathPeriod;
 uint32_t rgbStartBreathPeriod = rgbCurrentBreathPeriod;
 
 bool rgbTransitionActive = false;									// Идет переход между режимами
@@ -161,20 +161,41 @@ void rgbHSVtoRGB(float h, uint8_t &r, uint8_t &g, uint8_t &b) {
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+// Получить значение синуса с линейной интерполяцией
+// Допустимый вход: 0.0 <= phase < 512.0
+// (включая фазу со смещением каналов).
+// Результат: 0.0..255.0, с дробной частью
+float rgbReadSin(float phase) {
+    // Замкнуть фазу по кругу до преобразования в uint8_t
+    if (phase >= 256.0f) phase -= 256.0f;
+
+    uint8_t _index = (uint8_t)phase;
+    uint8_t _nextIndex = (uint8_t)(_index + 1); // После 255 будет 0
+
+    float _fraction = phase - _index;
+
+    float from = pgm_read_byte(&SIN_LUT[_index]);
+    float to = pgm_read_byte(&SIN_LUT[_nextIndex]);
+
+    return from + (to - from) * _fraction;
+}
+
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 // Получить цвет RGB выбранного режима в зависимости от текущей фазы цвета
-void rgbGetModeColor(RgbMode mode, uint8_t phase,
+void rgbGetModeColor(RgbMode mode, float phase,
                      uint8_t &r, uint8_t &g, uint8_t &b) {
 
     if (mode == RgbMode::ALL) {
-		// Получение цвета по синусу счетчика цвета. Превышение 255 автоматически переходит через 0 за счет приведения к uint8_t
-        r = pgm_read_byte(&SIN_LUT[phase]);					
-        g = pgm_read_byte(&SIN_LUT[(uint8_t)(phase + 85)]);		// +120°
-        b = pgm_read_byte(&SIN_LUT[(uint8_t)(phase + 170)]);	// +240°
+		// Получение цвета по синусу счетчика цвета
+		r = (uint8_t)(rgbReadSin(phase)          + 0.5f);
+        g = (uint8_t)(rgbReadSin(phase + 85.0f)  + 0.5f);		// +120°
+        b = (uint8_t)(rgbReadSin(phase + 170.0f) + 0.5f);		// +240°
         return;
     }
 
     const RgbModeSettings &settings = RGB_MODES_SETTINGS[(uint8_t)mode];	// Настройки выбранного режима
-    uint8_t wave = pgm_read_byte(&SIN_LUT[phase]);							// Значение таблицы синусов при текущей фазе
+    float wave = rgbReadSin(phase);											// Значение таблицы синусов при текущей фазе
 
     // Синус перемещает оттенок между границами диапазона
     float _hue = (float)settings.hueMin										// Цвет в HSV (цветовой круг)
@@ -298,7 +319,7 @@ void rgbProcessing() {
     uint8_t targetR, targetG, targetB;										// Целевой цвет, который должен быть после полной смены режима
     rgbGetModeColor(
         rgbMode,
-        (uint8_t)rgbColorPhase,
+        rgbColorPhase,
         targetR, targetG, targetB
     );
 
@@ -317,10 +338,12 @@ void rgbProcessing() {
 	}
 
     // Дыхание
-    rgbBrightFactor = pgm_read_byte(&SIN_LUT[(uint8_t)rgbBreathPhase]);		// Получить значение яркости по текущей фазе яркости
-    rgbBrightFactor = 
-		(uint16_t)rgbBrightFactor * 
-		(255 - RGB_MIN_BRIGHT) / 255 + RGB_MIN_BRIGHT;						// Масштабирать значение яркости от минимальной до максимальной
+    float _breathWave = rgbReadSin(rgbBreathPhase);							// Получить значение яркости по текущей фазе яркости
+    rgbBrightFactor = (uint8_t)(											// Масштабирать значение яркости от минимальной до максимальной
+		 RGB_MIN_BRIGHT
+    	+ _breathWave * (255.0f - RGB_MIN_BRIGHT) / 255.0f
+    	+ 0.5f
+	);
 
     // Дыхание и гамма-коррекция применяются внутри rgbSetColor()
     if (rgbOn) {
